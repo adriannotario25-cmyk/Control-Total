@@ -201,7 +201,7 @@ header.top{background:#04173a;padding-top:4px}
         <button type="button" id="trSaque">🏧 Saqué del cajero</button>
         <button type="button" id="trDepo">🏦 Deposité al banco</button>
       </div>
-      <button class="btn claro ancho prot" type="button" id="contar">Contar mi plata</button>
+      <button class="btn claro ancho prot" type="button" id="contar">⚖️ Ajustar mi saldo con mi caja</button>
       <div id="realMsg" class="mini"></div>
       <div hidden><input id="realIn"><button type="button" id="realOk"></button></div>
     </div>
@@ -260,6 +260,7 @@ header.top{background:#04173a;padding-top:4px}
     <div hidden><i id="deuBar"></i></div>
   </div>
   <button class="btn ancho prot" type="button" id="deuNuevo">+ Nuevo préstamo</button>
+  <button class="btn claro ancho prot" type="button" id="deuAdel">⏩ Adelantar una cuota</button>
   <div id="deuList"></div>
 </div></section>
 
@@ -282,6 +283,7 @@ header.top{background:#04173a;padding-top:4px}
   <div class="titulo">Fijos</div>
   <div class="card" id="fijList"></div>
   <button class="btn ancho prot" type="button" id="fijNuevo">+ Agregar pago fijo</button>
+  <button class="btn claro ancho prot" type="button" id="fijAdel">⏩ Adelantar un pago</button>
 </div></section>
 
 <!-- ============ HISTORIAL ============ -->
@@ -341,6 +343,26 @@ header.top{background:#04173a;padding-top:4px}
   <button class="btn claro ancho prot" type="button" id="fBorrar" style="color:var(--sale);border-color:var(--sale)" hidden>🗑 Borrar</button>
 </div>
 
+<!-- ============ HOJA: ADELANTAR PAGO ============ -->
+<div class="hoja" id="hojaAdel" role="dialog" aria-modal="true" aria-labelledby="aT">
+  <h3 id="aT">Adelantar un pago</h3>
+  <p class="sub">Pagás ahora algo de un mes que viene.</p>
+  <label class="lbl" for="aQue">¿Qué pagaste?</label>
+  <select class="txt" id="aQue"></select>
+  <input class="txt" id="aOtro" placeholder="Ej.: alquiler, luz" hidden style="margin-top:8px">
+  <label class="lbl" for="aMonto">¿Cuánto? (por mes)</label>
+  <input class="monto-in" id="aMonto" inputmode="numeric" autocomplete="off">
+  <label class="lbl" for="aMes">¿De qué mes?</label>
+  <select class="txt" id="aMes"></select>
+  <label class="lbl" for="aCant">¿Cuántos meses?</label>
+  <input class="txt" id="aCant" inputmode="numeric" value="1">
+  <span class="lbl">¿Cómo?</span>
+  <div class="dos" id="aCta"></div>
+  <p class="mini" id="aErr" style="color:var(--sale)"></p>
+  <button class="guardar i" type="button" id="aOk">Guardar adelanto</button>
+  <button class="btn claro ancho" type="button" id="aCan">Cancelar</button>
+</div>
+
 <!-- ============ HOJA: CONFIRMAR PAGO ============ -->
 <div class="hoja" id="hojaPago" role="dialog" aria-modal="true" aria-labelledby="pT">
   <h3 id="pT">Ya lo pagué</h3>
@@ -386,13 +408,14 @@ header.top{background:#04173a;padding-top:4px}
 
 <!-- ============ HOJA: CONTAR PLATA ============ -->
 <div class="hoja" id="hojaCnt" role="dialog" aria-modal="true" aria-labelledby="cT">
-  <h3 id="cT">Contar mi plata</h3>
-  <p class="sub">Poné cuánto tenés de verdad ahora mismo.</p>
+  <h3 id="cT">Ajustar con mi caja</h3>
+  <p class="sub">Poné cuánto tenés de verdad ahora mismo. La app se ajusta a eso.</p>
   <label class="lbl" for="cEfe">💵 Efectivo (en la billetera / en casa)</label>
   <input class="txt" id="cEfe" inputmode="numeric" placeholder="0">
   <label class="lbl" for="cBan">🏦 En el banco (saldo de tus cuentas)</label>
   <input class="txt" id="cBan" inputmode="numeric" placeholder="0">
-  <button class="guardar i" type="button" id="cOk">Guardar</button>
+  <p class="mini" id="cDif"></p>
+  <button class="guardar i" type="button" id="cOk">Ajustar</button>
   <button class="btn claro ancho" type="button" id="cCan">Cancelar</button>
 </div>
 
@@ -606,7 +629,7 @@ function cuentas() {
 function lista(o) { return Object.keys(o).map(function (k) { var x = Object.assign({}, o[k]); x.id = k; return x; }); }
 function calc() {
   var c = S.cfg || {}, mes = c.mes, hoy = key(hoyISO()), en7 = key(sumaDias(hoyISO(), 7));
-  var M = lista(S.movs).filter(function (m) { return m.mes === mes; });
+  var M = lista(S.movs).filter(function (m) { return (m.adelanto ? (m.mesPago || m.mes) : m.mes) === mes; });
   var s = { cobrado: 0, pagado: 0, porCobrar: 0, porPagar: 0, comida: 0 }, cats = {};
   var vencidos = [], proximos = [], pendientes = [], ingresos = [];
   M.forEach(function (m) {
@@ -626,7 +649,7 @@ function calc() {
   });
   var orden = function (a, b) { return key(a.vence || a.fecha) - key(b.vence || b.fecha); };
   var saldo = (Number(c.saldoIni) || 0) + s.cobrado - s.pagado;
-  var gd = M.filter(function (m) { return m.tipo === 'Gasto' && CAT_DEUDA.indexOf(m.cat) >= 0; }), usados = {};
+  var gd = M.filter(function (m) { return !m.adelanto && m.tipo === 'Gasto' && CAT_DEUDA.indexOf(m.cat) >= 0; }), usados = {};
   var deudas = lista(S.deudas).sort(function (a, b) { return (a.espera ? 1 : 0) - (b.espera ? 1 : 0) || (a.dia || 0) - (b.dia || 0); }).map(function (d) {
     var clave = String(d.nombre).toLowerCase().split(' - ')[0];
     var m = gd.filter(function (g) { return !usados[g.id] && g.concepto === d.nombre; })[0] ||
@@ -703,10 +726,12 @@ async function cerrarMes(auto) {
     }
     // c) pagos fijos del mes nuevo
     var p = sig.split('-'), ultimo = new Date(+p[0], +p[1], 0).getDate(), creados = 0;
+    var adel = movs.filter(function (m) { return m.adelanto && m.estado === 'Pagado'; });
     for (var k = 0; k < fijos.length; k++) {
       var x = fijos[k];
       if (x.desde && x.desde > sig) continue;
       if (x.deuda && faltan[x.deuda] !== undefined && faltan[x.deuda] !== '' && faltan[x.deuda] !== null && Number(faltan[x.deuda]) <= 0) continue;
+      if (adel.some(function (a) { return a.mes === sig && a.concepto === x.concepto; })) continue;
       var fecha = sig + '-' + pad(Math.min(Number(x.dia) || 1, ultimo));
       var montoF = Number(x.monto) || 0, dd = x.deuda ? deu.filter(function (y) { return y.nombre === x.deuda; })[0] : null;
       if (dd && !/tarjeta/i.test(dd.tipo) && dd.saldo != null && dd.saldo !== '' && Number(dd.saldo) > 0 && Number(dd.saldo) < montoF) montoF = Number(dd.saldo);
@@ -966,10 +991,21 @@ function dibCta(el, val) {
 }
 $('fCta').addEventListener('click', function (e) { var b = e.target.closest('[data-cta]'); if (!b) return; F.cuenta = b.dataset.cta; dibCta('fCta', F.cuenta); });
 $('pCta').addEventListener('click', function (e) { var b = e.target.closest('[data-cta]'); if (!b) return; P.cuenta = b.dataset.cta; dibCta('pCta', P.cuenta); });
-$('contar').onclick = function () { var c = R && R.cuentas; $('cEfe').value = c ? Math.round(c.efe).toLocaleString('es-PY') : ''; $('cBan').value = c ? Math.round(c.ban).toLocaleString('es-PY') : ''; $('velo').classList.add('on'); $('hojaCnt').classList.add('on'); };
-$('cOk').onclick = function () {
-  var efe = num($('cEfe').value), ban = num($('cBan').value);
-  db.doc('config/main').update({ base: { efe: efe, ban: ban, t: Date.now() }, informado: efe + ban }).then(function () { cerrarHoja(); toast('✅ Guardado: tenés ' + gs(efe + ban)); }, fallo);
+$('contar').onclick = function () { var c = R && R.cuentas; $('cEfe').value = c ? Math.round(c.efe).toLocaleString('es-PY') : ''; $('cBan').value = c ? Math.round(c.ban).toLocaleString('es-PY') : ''; $('cDif').innerHTML = ''; $('velo').classList.add('on'); $('hojaCnt').classList.add('on'); };
+function difCaja() { var efe = num($('cEfe').value), ban = num($('cBan').value), raw = calc().saldo; return { efe: efe, ban: ban, d: Math.round(raw - (efe + ban)) }; }
+function pintarDif() {
+  var x = difCaja(), e = $('cDif'); if (!$('cEfe').value && !$('cBan').value) { e.innerHTML = ''; return; }
+  e.innerHTML = x.d > 0 ? 'La app tiene ' + gs(x.d) + ' de más: se carga como "gastos sin registrar".' : x.d < 0 ? 'La app tiene ' + gs(-x.d) + ' de menos: se carga como "ingreso sin registrar".' : '✅ Ya coincide.';
+}
+$('cEfe').addEventListener('input', pintarDif); $('cBan').addEventListener('input', pintarDif);
+$('cOk').onclick = async function () {
+  var btn = this, x = difCaja(); btn.disabled = true;
+  try {
+    await db.doc('config/main').update({ base: { efe: x.efe, ban: x.ban, t: Date.now() }, informado: x.efe + x.ban });
+    if (x.d !== 0) await guardarMov(x.d > 0 ? { tipo: 'Gasto', monto: x.d, concepto: 'Ajuste de caja (gastos sin registrar)', cat: 'Otros', estado: 'Pagado', cuenta: '' } : { tipo: 'Ingreso', monto: -x.d, concepto: 'Ajuste de caja (ingresos sin registrar)', cat: 'Otros', estado: 'Cobrado', cuenta: '' });
+    cerrarHoja(); toast('✅ Ajustado: tenés ' + gs(x.efe + x.ban));
+  } catch (e) { fallo(e); }
+  btn.disabled = false;
 };
 $('cCan').onclick = cerrarHoja;
 var TR = 'Banco';
@@ -1031,6 +1067,51 @@ $('cerrar').onclick = function () {
   });
 };
 
+/* adelantar pagos */
+var ADC = 'Efectivo';
+function abrirAdel() {
+  var L = lista(S.fijos).filter(function (f) { return f.activo !== false && f.tipo !== 'Ingreso'; }).sort(function (a, b) { return String(a.concepto).localeCompare(String(b.concepto)); });
+  $('aQue').innerHTML = L.map(function (f) { return '<option value="' + f.id + '">' + esc(f.concepto) + '</option>'; }).join('') + '<option value="__otro">Otro…</option>';
+  var ms = [], m = sigMes(S.cfg.mes); for (var i = 0; i < 12; i++) { ms.push(m); m = sigMes(m); }
+  $('aMes').innerHTML = ms.map(function (x) { return '<option value="' + x + '">' + nombreMes(x) + '</option>'; }).join('');
+  $('aCant').value = '1'; $('aOtro').value = ''; $('aErr').textContent = ''; ADC = CUENTA; dibCta('aCta', ADC); aElegir();
+  $('velo').classList.add('on'); $('hojaAdel').classList.add('on');
+}
+function aElegir() {
+  var id = $('aQue').value, otro = id === '__otro', f = S.fijos[id];
+  $('aOtro').hidden = !otro; $('aMonto').value = f ? Math.round(f.monto || 0).toLocaleString('es-PY') : '';
+}
+$('aQue').addEventListener('change', aElegir);
+miles($('aMonto'));
+$('aCta').addEventListener('click', function (e) { var b = e.target.closest('[data-cta]'); if (!b) return; ADC = b.dataset.cta; dibCta('aCta', ADC); });
+$('fijAdel').onclick = abrirAdel; $('deuAdel').onclick = abrirAdel; $('aCan').onclick = cerrarHoja;
+$('aOk').onclick = async function () {
+  var id = $('aQue').value, otro = id === '__otro', f = otro ? null : S.fijos[id], err = $('aErr');
+  var con = otro ? $('aOtro').value.trim() : (f && f.concepto), monto = num($('aMonto').value), cant = Math.min(12, Math.max(1, num($('aCant').value) || 1)), mes = $('aMes').value;
+  if (!con || con.replace(/[^a-záéíóúñü]/gi, '').length < 2) { err.textContent = 'Escribí qué pagaste.'; return; }
+  if (monto < 500 || monto > 30000000) { err.textContent = 'Revisá el monto (en guaraníes).'; return; }
+  var d = f && f.deuda ? lista(S.deudas).filter(function (x) { return x.nombre === f.deuda; })[0] : null, tarj = d && /tarjeta/i.test(d.tipo);
+  if (d && !tarj && d.faltan) cant = Math.min(cant, Number(d.faltan));
+  if (d && !tarj && d.faltan !== undefined && d.faltan !== null && d.faltan !== '' && Number(d.faltan) <= 0) { err.textContent = 'Esa deuda ya está pagada.'; return; }
+  var btn = this; btn.disabled = true; err.textContent = '';
+  var up = {}, faltan = d && d.faltan ? Number(d.faltan) : 0, actual = d && d.actual ? Number(d.actual) : 0, saldo = d && d.saldo != null && d.saldo !== '' ? Number(d.saldo) : null;
+  var fo = d ? foto(['deudas/' + d.id]) : [], ids = [];
+  try {
+    var m = mes;
+    for (var i = 0; i < cant; i++) {
+      var p = m.split('-'), ult = new Date(+p[0], +p[1], 0).getDate(), fecha = m + '-' + pad(Math.min(Number(f && f.dia) || 1, ult)), nid = nuevoId('m');
+      await db.collection('movs').doc(nid).set({ fecha: fecha, vence: fecha, tipo: 'Gasto', concepto: con, cat: f ? f.cat : 'Otros', monto: monto, estado: 'Pagado', mes: m, mesPago: S.cfg.mes, adelanto: true, creado: Date.now(), cuenta: ADC, tPago: Date.now() });
+      ids.push(nid);
+      if (d) { if (!tarj && faltan) { faltan = Math.max(0, faltan - 1); if (actual) actual++; } if (saldo !== null) saldo = Math.max(0, saldo - monto); }
+      m = sigMes(m);
+    }
+    if (d) { if (!tarj && d.faltan) { up.faltan = faltan; if (d.actual) up.actual = actual; } if (saldo !== null) up.saldo = saldo; if (Object.keys(up).length) await db.collection('deudas').doc(d.id).update(up); }
+    recordar(ADC); cerrarHoja();
+    toast('✅ Adelantado: ' + con + (cant > 1 ? ' · ' + cant + ' meses' : ' · ' + nombreMes(mes)), function () { return Promise.all(ids.map(function (x) { return db.doc('movs/' + x).delete().catch(function () {}); }).concat([volver(fo)])); });
+  } catch (e) { fallo(e); }
+  btn.disabled = false;
+};
+
 /* hoja de carga */
 function abrir(tipo, x, fijo) {
   F = x ? { tipo: tipo, cat: x.cat, estado: x.estado, todas: true, id: x.id }
@@ -1051,7 +1132,7 @@ function abrir(tipo, x, fijo) {
   dibCats(); dibEst();
   $('velo').classList.add('on'); $('hoja').classList.add('on'); if (!x) setTimeout(function () { $('fMonto').focus(); }, 250);
 }
-function cerrarHoja() { ['hoja', 'hojaPago', 'hojaSi', 'hojaDeu', 'hojaCnt', 'hojaTr', 'hojaPin', 'hojaQuien', 'hojaQue', 'hojaCalc'].forEach(function (h) { $(h).classList.remove('on'); }); $('velo').classList.remove('on'); }
+function cerrarHoja() { ['hoja', 'hojaPago', 'hojaSi', 'hojaDeu', 'hojaCnt', 'hojaTr', 'hojaPin', 'hojaQuien', 'hojaQue', 'hojaCalc', 'hojaAdel'].forEach(function (h) { $(h).classList.remove('on'); }); $('velo').classList.remove('on'); }
 function dibCats() {
   var L = F.tipo === 'Gasto' ? (F.todas ? CATEGORIAS : TOP_G) : CAT_INGRESO;
   if (L.indexOf(F.cat) < 0) L = L.concat([F.cat]);
